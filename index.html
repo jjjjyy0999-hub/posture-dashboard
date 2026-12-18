@@ -1,0 +1,1127 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>스마트 자세교정 통합 대시보드</title>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mediapipe/pose/pose.js" crossorigin="anonymous"></script>
+  <style>
+    :root {
+      --bg: #f3f6fb;
+      --card: #ffffff;
+      --border: #dde5f0;
+      --text: #182230;
+      --sub: #5b6b82;
+      --blue: #2563eb;
+      --blue-hover: #1d4ed8;
+      --green: #16a34a;
+      --green-bg: #ecfdf3;
+      --orange: #ea580c;
+      --orange-bg: #fff7ed;
+      --red: #dc2626;
+      --red-bg: #fef2f2;
+      --gray-bg: #f1f5f9;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Pretendard", "Malgun Gothic", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 18px;
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    /* 상단 헤더 */
+    .header {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 22px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+    }
+
+    .title-area h1 {
+      font-size: 1.35rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+
+    .title-area p {
+      font-size: 0.88rem;
+      color: var(--sub);
+      margin-top: 2px;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
+    button {
+      border: none;
+      border-radius: 10px;
+      padding: 10px 15px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      cursor: pointer;
+      transition: all 0.15s ease;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .btn-primary { background: var(--blue); color: #fff; }
+    .btn-primary:hover { background: var(--blue-hover); }
+    .btn-success { background: var(--green); color: #fff; }
+    .btn-success:hover { filter: brightness(0.95); }
+    .btn-outline {
+      background: #fff;
+      color: var(--text);
+      border: 1px solid #cbd5e1;
+    }
+    .btn-outline:hover { background: #f8fafc; }
+    .btn-danger { background: var(--red); color: #fff; }
+    .btn-active { background: #1e293b; color: #fff; }
+
+    /* 종합 상태 배너 */
+    .status-banner {
+      border-radius: 16px;
+      padding: 18px 24px;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      border: 2px solid var(--border);
+      background: var(--card);
+      transition: all 0.2s ease;
+    }
+
+    .status-banner.good { background: var(--green-bg); border-color: #86efac; }
+    .status-banner.warn { background: var(--orange-bg); border-color: #fdba74; }
+    .status-banner.danger { background: var(--red-bg); border-color: #fca5a5; }
+
+    .status-main {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .status-dot {
+      width: 18px;
+      height: 18px;
+      border-radius: 50%;
+      background: #94a3b8;
+      flex-shrink: 0;
+    }
+    .status-banner.good .status-dot { background: var(--green); box-shadow: 0 0 0 6px rgba(22,163,74,0.18); }
+    .status-banner.warn .status-dot { background: var(--orange); box-shadow: 0 0 0 6px rgba(234,88,12,0.18); }
+    .status-banner.danger .status-dot { background: var(--red); box-shadow: 0 0 0 6px rgba(220,38,38,0.2); }
+
+    .status-title { font-size: 1.35rem; font-weight: 800; }
+    .status-desc { font-size: 0.92rem; color: var(--sub); margin-top: 2px; }
+
+    .score-box {
+      display: flex;
+      gap: 18px;
+      align-items: center;
+    }
+    .score-item {
+      text-align: right;
+    }
+    .score-label { font-size: 0.78rem; color: var(--sub); font-weight: 600; }
+    .score-val { font-size: 1.5rem; font-weight: 800; }
+
+    /* 메인 2열 그리드 */
+    .grid {
+      display: grid;
+      grid-template-columns: 1.25fr 1fr;
+      gap: 16px;
+    }
+
+    @media (max-width: 960px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px;
+      box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .card-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .card-title {
+      font-size: 1.05rem;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .badge {
+      font-size: 0.78rem;
+      font-weight: 700;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--gray-bg);
+      color: var(--sub);
+    }
+    .badge.ok { background: var(--green-bg); color: var(--green); }
+    .badge.warn { background: var(--orange-bg); color: var(--orange); }
+    .badge.err { background: var(--red-bg); color: var(--red); }
+
+    /* 웹캠 영역 */
+    .video-wrap {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 4 / 3;
+      background: #0f172a;
+      border-radius: 12px;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    video { display: none; }
+    canvas {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+    }
+
+    .video-placeholder {
+      position: absolute;
+      color: #cbd5e1;
+      text-align: center;
+      padding: 20px;
+      font-size: 0.95rem;
+    }
+
+    .metrics-row {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+    }
+
+    .metric-box {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 12px;
+      text-align: center;
+    }
+    .metric-box .label { font-size: 0.78rem; color: var(--sub); font-weight: 600; }
+    .metric-box .val { font-size: 1.15rem; font-weight: 800; margin-top: 4px; }
+
+    /* 방석 압력 영역 */
+    .cushion-stage {
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .gauges {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+
+    .gauge-card {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .gauge-label { font-size: 0.9rem; font-weight: 800; color: var(--sub); }
+
+    .bar-track {
+      width: 48px;
+      height: 150px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+      display: flex;
+      align-items: flex-end;
+      padding: 4px;
+    }
+
+    .bar-fill {
+      width: 100%;
+      height: 0%;
+      border-radius: 999px;
+      background: linear-gradient(180deg, #3b82f6, #1d4ed8);
+      transition: height 0.12s ease, background 0.2s ease;
+    }
+    .bar-fill.high { background: linear-gradient(180deg, #f97316, #dc2626); }
+
+    .gauge-num {
+      font-size: 1.45rem;
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+    }
+
+    /* 좌우 균형 바 */
+    .balance-wrap {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .balance-labels {
+      display: flex;
+      justify-content: space-between;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--sub);
+    }
+    .balance-track {
+      position: relative;
+      height: 16px;
+      background: #e2e8f0;
+      border-radius: 999px;
+      overflow: hidden;
+    }
+    .balance-center {
+      position: absolute;
+      left: 50%;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: #64748b;
+      transform: translateX(-50%);
+    }
+    .balance-indicator {
+      position: absolute;
+      top: 2px;
+      width: 20px;
+      height: 12px;
+      border-radius: 999px;
+      background: var(--blue);
+      left: 50%;
+      transform: translateX(-50%);
+      transition: left 0.12s ease, background 0.2s ease;
+    }
+
+    /* 설정 & 로그 */
+    .controls {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px;
+      background: #f8fafc;
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      font-size: 0.85rem;
+    }
+
+    .control-item {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-weight: 600;
+    }
+
+    select, input[type="range"] {
+      accent-color: var(--blue);
+    }
+
+    select {
+      padding: 4px 8px;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      background: #fff;
+      font-weight: 600;
+    }
+
+    .sim-bar {
+      display: none;
+      flex-wrap: wrap;
+      gap: 8px;
+      padding: 10px 12px;
+      background: #eff6ff;
+      border: 1px dashed #93c5fd;
+      border-radius: 10px;
+      align-items: center;
+      font-size: 0.82rem;
+    }
+    .sim-bar.show { display: flex; }
+    .sim-bar button {
+      padding: 6px 10px;
+      font-size: 0.8rem;
+      border-radius: 8px;
+    }
+
+    .serial-log {
+      background: #0f172a;
+      color: #93c5fd;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.78rem;
+      padding: 10px 12px;
+      border-radius: 10px;
+      height: 76px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 상단 헤더 -->
+    <header class="header">
+      <div class="title-area">
+        <h1>스마트 자세교정 통합 대시보드</h1>
+        <p>상체 MediaPipe Pose + 하체 아두이노 압력 방석 실시간 연동</p>
+      </div>
+      <div class="btn-group">
+        <button id="btnCam" class="btn-primary">📷 카메라 시작</button>
+        <button id="btnSerial" class="btn-success">🔌 USB 방석 연결</button>
+        <button id="btnCalibrate" class="btn-outline">🎯 기준 자세 보정</button>
+        <button id="btnSim" class="btn-outline">🧪 테스트 모드</button>
+      </div>
+    </header>
+
+    <!-- 종합 자세 상태 배너 -->
+    <section id="statusBanner" class="status-banner">
+      <div class="status-main">
+        <div class="status-dot"></div>
+        <div>
+          <div id="overallTitle" class="status-title">시연 대기 중</div>
+          <div id="overallDesc" class="status-desc">상단 [카메라 시작]과 [USB 방석 연결] 버튼을 눌러 시작하세요.</div>
+        </div>
+      </div>
+      <div class="score-box">
+        <div class="score-item">
+          <div class="score-label">실시간 자세 점수</div>
+          <div id="scoreVal" class="score-val">--</div>
+        </div>
+        <div class="score-item">
+          <div class="score-label">바른 자세 유지율</div>
+          <div id="ratioVal" class="score-val">--%</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 메인 2열 -->
+    <main class="grid">
+      <!-- 왼쪽: MediaPipe 상체 분석 -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">상체 자세 분석 (MediaPipe Pose)</div>
+          <span id="upperBadge" class="badge">카메라 꺼짐</span>
+        </div>
+
+        <div class="video-wrap">
+          <video id="video" playsinline></video>
+          <canvas id="canvas" width="640" height="480"></canvas>
+          <div id="videoPlaceholder" class="video-placeholder">
+            [카메라 시작]을 누르고 브라우저 권한을 허용하면<br />
+            실시간 상체 스켈레톤 분석이 표시됩니다.
+          </div>
+        </div>
+
+        <div class="metrics-row">
+          <div class="metric-box">
+            <div class="label">어깨 기울기</div>
+            <div id="shoulderTiltVal" class="val">--°</div>
+          </div>
+          <div class="metric-box">
+            <div class="label">거북목 / 숙임</div>
+            <div id="neckStatusVal" class="val">대기</div>
+          </div>
+          <div class="metric-box">
+            <div class="label">상체 판정</div>
+            <div id="upperResultVal" class="val">대기</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 오른쪽: 아두이노 방석 하체 분석 -->
+      <section class="card">
+        <div class="card-header">
+          <div class="card-title">하체 골반 압력 (Arduino 방석)</div>
+          <span id="lowerBadge" class="badge">USB 미연결</span>
+        </div>
+
+        <!-- 테스트 모드 버튼 바 -->
+        <div id="simBar" class="sim-bar">
+          <strong>테스트 모드:</strong>
+          <button class="btn-outline" onclick="setSimPreset('good')">정자세</button>
+          <button class="btn-outline" onclick="setSimPreset('left')">좌측 쏠림</button>
+          <button class="btn-outline" onclick="setSimPreset('right')">우측 쏠림</button>
+          <button class="btn-outline" onclick="setSimPreset('empty')">미착석</button>
+        </div>
+
+        <div class="cushion-stage">
+          <div class="gauges">
+            <div class="gauge-card">
+              <div class="gauge-label">왼쪽 압력 (L)</div>
+              <div class="bar-track">
+                <div id="barL" class="bar-fill"></div>
+              </div>
+              <div id="valL" class="gauge-num">0</div>
+            </div>
+            <div class="gauge-card">
+              <div class="gauge-label">오른쪽 압력 (R)</div>
+              <div class="bar-track">
+                <div id="barR" class="bar-fill"></div>
+              </div>
+              <div id="valR" class="gauge-num">0</div>
+            </div>
+          </div>
+
+          <div class="balance-wrap">
+            <div class="balance-labels">
+              <span>◀ 좌측 쏠림</span>
+              <span id="balanceText">균형 중앙</span>
+              <span>우측 쏠림 ▶</span>
+            </div>
+            <div class="balance-track">
+              <div class="balance-center"></div>
+              <div id="balanceDot" class="balance-indicator"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 현장 조절 컨트롤 -->
+        <div class="controls">
+          <label class="control-item">
+            통신속도
+            <select id="baudSelect">
+              <option value="9600" selected>9600</option>
+              <option value="115200">115200</option>
+            </select>
+          </label>
+          <label class="control-item">
+            <input type="checkbox" id="chkSwap" />
+            좌·우 센서 반전
+          </label>
+          <label class="control-item">
+            쏠림 기준: <span id="threshLabel">150</span>
+            <input type="range" id="threshSlider" min="30" max="400" step="10" value="150" />
+          </label>
+        </div>
+
+        <!-- 실시간 시리얼 로그 -->
+        <div>
+          <div style="font-size:0.78rem; color:var(--sub); font-weight:700; margin-bottom:4px;">
+            실시간 아두이노 수신 데이터 (Raw Serial)
+          </div>
+          <div id="serialLog" class="serial-log">USB 연결 대기 중... (Arduino IDE는 닫아주세요)</div>
+        </div>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    // ===== 상태 변수 =====
+    const state = {
+      camRunning: false,
+      serialConnected: false,
+      simRunning: false,
+      simPreset: 'good',
+      // 상체 (MediaPipe)
+      upperDetected: false,
+      upperStatus: 'idle', // 'idle' | 'good' | 'warn'
+      upperMsg: '대기',
+      shoulderAngle: 0,
+      neckRatio: 0.65,
+      // 하체 (Arduino)
+      rawL: 0,
+      rawR: 0,
+      smoothL: 0,
+      smoothR: 0,
+      lowerStatus: 'idle', // 'idle' | 'empty' | 'good' | 'warn'
+      lowerMsg: '대기',
+      // 기준 자세 보정값
+      baseline: {
+        calibrated: false,
+        neckRatio: 0.62,
+        diffLR: 0
+      },
+      // 통계
+      totalTicks: 0,
+      goodTicks: 0
+    };
+
+    // DOM 요소
+    const video = document.getElementById('video');
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const videoPlaceholder = document.getElementById('videoPlaceholder');
+    const btnCam = document.getElementById('btnCam');
+    const btnSerial = document.getElementById('btnSerial');
+    const btnCalibrate = document.getElementById('btnCalibrate');
+    const btnSim = document.getElementById('btnSim');
+    const simBar = document.getElementById('simBar');
+    const serialLog = document.getElementById('serialLog');
+    const threshSlider = document.getElementById('threshSlider');
+    const threshLabel = document.getElementById('threshLabel');
+    const chkSwap = document.getElementById('chkSwap');
+
+    threshSlider.addEventListener('input', () => {
+      threshLabel.textContent = threshSlider.value;
+      updateLowerEvaluation();
+      updateOverallUI();
+    });
+
+    chkSwap.addEventListener('change', () => {
+      updateLowerEvaluation();
+      updateOverallUI();
+    });
+
+    // ===== 1. MediaPipe Pose 상체 분석 =====
+    let pose = null;
+    let mediaStream = null;
+    let isSendingFrame = false;
+
+    function initPose() {
+      if (pose) return;
+      pose = new Pose({
+        locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/pose/${file}`
+      });
+      pose.setOptions({
+        modelComplexity: 1,
+        smoothLandmarks: true,
+        enableSegmentation: false,
+        minDetectionConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      });
+      pose.onResults(onPoseResults);
+    }
+
+    function onPoseResults(results) {
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.save();
+      ctx.clearRect(0, 0, w, h);
+
+      // 거울 모드 좌우 반전
+      ctx.translate(w, 0);
+      ctx.scale(-1, 1);
+      ctx.drawImage(results.image, 0, 0, w, h);
+
+      if (results.poseLandmarks) {
+        drawConnectors(ctx, results.poseLandmarks, POSE_CONNECTIONS, {
+          color: '#38bdf8',
+          lineWidth: 3
+        });
+        drawLandmarks(ctx, results.poseLandmarks, {
+          color: '#f97316',
+          lineWidth: 1,
+          radius: 4
+        });
+        analyzeUpperBody(results.poseLandmarks);
+      } else {
+        state.upperDetected = false;
+        state.upperStatus = 'idle';
+        state.upperMsg = '사람 미인식';
+        updateUpperUI();
+      }
+      ctx.restore();
+      updateOverallUI();
+    }
+
+    function analyzeUpperBody(lm) {
+      const nose = lm[0];
+      const leftSh = lm[11];
+      const rightSh = lm[12];
+
+      if (!nose || !leftSh || !rightSh || leftSh.visibility < 0.4 || rightSh.visibility < 0.4) {
+        state.upperDetected = false;
+        state.upperStatus = 'idle';
+        state.upperMsg = '어깨가 보이게 앉아주세요';
+        updateUpperUI();
+        return;
+      }
+
+      state.upperDetected = true;
+
+      // 어깨 기울기 각도 계산 (도)
+      const dx = Math.abs(leftSh.x - rightSh.x);
+      const dy = leftSh.y - rightSh.y; // 양수면 사용자 기준 왼쪽 어깨가 내려감
+      const angleDeg = Math.atan2(dy, Math.max(dx, 0.05)) * (180 / Math.PI);
+      state.shoulderAngle = angleDeg;
+
+      // 거북목 / 상체 숙임 비율 (어깨 중심과 코의 수직 거리 / 어깨 너비)
+      const shWidth = Math.hypot(leftSh.x - rightSh.x, leftSh.y - rightSh.y);
+      const shMidY = (leftSh.y + rightSh.y) / 2;
+      const neckRatio = (shMidY - nose.y) / Math.max(shWidth, 0.05);
+      state.neckRatio = neckRatio;
+
+      const slouchLimit = state.baseline.calibrated
+        ? state.baseline.neckRatio * 0.80
+        : 0.44;
+
+      const issues = [];
+      if (angleDeg > 6.5) issues.push('좌측 어깨 처짐');
+      else if (angleDeg < -6.5) issues.push('우측 어깨 처짐');
+
+      if (neckRatio < slouchLimit) issues.push('거북목/숙임');
+
+      if (issues.length > 0) {
+        state.upperStatus = 'warn';
+        state.upperMsg = issues.join(' · ');
+      } else {
+        state.upperStatus = 'good';
+        state.upperMsg = '상체 바름';
+      }
+
+      updateUpperUI();
+    }
+
+    function updateUpperUI() {
+      const badge = document.getElementById('upperBadge');
+      const tiltEl = document.getElementById('shoulderTiltVal');
+      const neckEl = document.getElementById('neckStatusVal');
+      const resEl = document.getElementById('upperResultVal');
+
+      if (!state.camRunning) {
+        badge.className = 'badge';
+        badge.textContent = '카메라 꺼짐';
+        return;
+      }
+
+      if (!state.upperDetected) {
+        badge.className = 'badge';
+        badge.textContent = '인식 대기';
+        tiltEl.textContent = '--°';
+        neckEl.textContent = '대기';
+        resEl.textContent = state.upperMsg;
+        return;
+      }
+
+      tiltEl.textContent = `${Math.abs(state.shoulderAngle).toFixed(1)}°`;
+      const slouchLimit = state.baseline.calibrated ? state.baseline.neckRatio * 0.80 : 0.44;
+      neckEl.textContent = state.neckRatio < slouchLimit ? '주의(숙임)' : '양호';
+      resEl.textContent = state.upperMsg;
+
+      if (state.upperStatus === 'good') {
+        badge.className = 'badge ok';
+        badge.textContent = '상체 양호';
+      } else {
+        badge.className = 'badge warn';
+        badge.textContent = '상체 주의';
+      }
+    }
+
+    async function processVideoFrame() {
+      if (!state.camRunning) return;
+      if (video.readyState >= 2 && !isSendingFrame) {
+        isSendingFrame = true;
+        try {
+          await pose.send({ image: video });
+        } catch (err) {
+          console.error(err);
+        }
+        isSendingFrame = false;
+      }
+      requestAnimationFrame(processVideoFrame);
+    }
+
+    btnCam.addEventListener('click', async () => {
+      if (state.camRunning) {
+        stopCamera();
+        return;
+      }
+      try {
+        initPose();
+        mediaStream = await navigator.mediaDevices.getUserMedia({
+          video: { width: 640, height: 480, facingMode: 'user' },
+          audio: false
+        });
+        video.srcObject = mediaStream;
+        await video.play();
+        canvas.width = video.videoWidth || 640;
+        canvas.height = video.videoHeight || 480;
+        state.camRunning = true;
+        videoPlaceholder.style.display = 'none';
+        btnCam.textContent = '⏹ 카메라 끄기';
+        btnCam.className = 'btn-danger';
+        processVideoFrame();
+      } catch (err) {
+        alert('카메라를 켤 수 없습니다. 브라우저 주소창 왼쪽 카메라 권한을 허용했는지 확인해 주세요.\n(' + err.message + ')');
+      }
+    });
+
+    function stopCamera() {
+      state.camRunning = false;
+      if (mediaStream) {
+        mediaStream.getTracks().forEach(t => t.stop());
+        mediaStream = null;
+      }
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      videoPlaceholder.style.display = 'block';
+      btnCam.textContent = '📷 카메라 시작';
+      btnCam.className = 'btn-primary';
+      state.upperStatus = 'idle';
+      updateUpperUI();
+      updateOverallUI();
+    }
+
+    // ===== 2. Web Serial API (아두이노 방석 연결) =====
+    let port = null;
+    let reader = null;
+    let keepReading = false;
+    const logLines = [];
+
+    function appendLog(text) {
+      logLines.push(text);
+      if (logLines.length > 25) logLines.shift();
+      serialLog.textContent = logLines.join('\n');
+      serialLog.scrollTop = serialLog.scrollHeight;
+    }
+
+    function parseSerialLine(line) {
+      const clean = line.trim();
+      if (!clean) return;
+      appendLog(clean);
+
+      // 1) L:123 R:456 형태 우선 인식
+      const matchL = clean.match(/L\s*[:=]?\s*(-?\d+(?:\.\d+)?)/i);
+      const matchR = clean.match(/R\s*[:=]?\s*(-?\d+(?:\.\d+)?)/i);
+      let lVal = null;
+      let rVal = null;
+
+      if (matchL && matchR) {
+        lVal = parseFloat(matchL[1]);
+        rVal = parseFloat(matchR[1]);
+      } else {
+        // 2) 숫자 2개 이상이 쉼표/공백/슬래시로 구분된 범용 형식 (예: 450,460)
+        const nums = clean.match(/-?\d+(?:\.\d+)?/g);
+        if (nums && nums.length >= 2) {
+          lVal = parseFloat(nums[0]);
+          rVal = parseFloat(nums[1]);
+        }
+      }
+
+      if (lVal !== null && rVal !== null && !Number.isNaN(lVal) && !Number.isNaN(rVal)) {
+        state.rawL = Math.max(0, lVal);
+        state.rawR = Math.max(0, rVal);
+        state.smoothL = state.smoothL * 0.6 + state.rawL * 0.4;
+        state.smoothR = state.smoothR * 0.6 + state.rawR * 0.4;
+        updateLowerEvaluation();
+        updateOverallUI();
+      }
+    }
+
+    async function connectSerial() {
+      if (!('serial' in navigator)) {
+        alert('이 브라우저는 USB 연결(Web Serial)을 지원하지 않습니다.\nChrome 또는 Edge 브라우저에서 https:// 주소로 열어주세요.');
+        return;
+      }
+
+      // 테스트 모드 켜져 있으면 자동 종료
+      if (state.simRunning) toggleSimMode(false);
+
+      try {
+        port = await navigator.serial.requestPort();
+        const baudRate = parseInt(document.getElementById('baudSelect').value, 10) || 9600;
+        await port.open({ baudRate });
+
+        state.serialConnected = true;
+        keepReading = true;
+        btnSerial.textContent = '🔌 USB 연결 해제';
+        btnSerial.className = 'btn-danger';
+        appendLog(`[연결 성공] 통신속도 ${baudRate} baud`);
+        updateLowerEvaluation();
+
+        const decoder = new TextDecoder();
+        let buffer = '';
+
+        while (port.readable && keepReading) {
+          reader = port.readable.getReader();
+          try {
+            while (true) {
+              const { value, done } = await reader.read();
+              if (done) break;
+              if (value) {
+                buffer += decoder.decode(value, { stream: true });
+                const lines = buffer.split(/\r?\n/);
+                buffer = lines.pop();
+                lines.forEach(parseSerialLine);
+              }
+            }
+          } finally {
+            reader.releaseLock();
+            reader = null;
+          }
+        }
+      } catch (err) {
+        if (err.name !== 'NotFoundError') {
+          alert('USB 연결에 실패했습니다.\nArduino IDE 시리얼 모니터가 닫혀 있는지 확인해 주세요.\n(' + err.message + ')');
+          appendLog('[오류] ' + err.message);
+        }
+        await disconnectSerial();
+      }
+    }
+
+    async function disconnectSerial() {
+      keepReading = false;
+      try {
+        if (reader) await reader.cancel();
+        if (port) await port.close();
+      } catch (e) {
+        console.warn(e);
+      }
+      port = null;
+      state.serialConnected = false;
+      btnSerial.textContent = '🔌 USB 방석 연결';
+      btnSerial.className = 'btn-success';
+      state.lowerStatus = 'idle';
+      updateLowerEvaluation();
+      updateOverallUI();
+    }
+
+    btnSerial.addEventListener('click', () => {
+      if (state.serialConnected) disconnectSerial();
+      else connectSerial();
+    });
+
+    // ===== 3. 하체 압력 UI & 판정 =====
+    function getEffectiveLR() {
+      const l = chkSwap.checked ? state.smoothR : state.smoothL;
+      const r = chkSwap.checked ? state.smoothL : state.smoothR;
+      return { l: Math.round(l), r: Math.round(r) };
+    }
+
+    function updateLowerEvaluation() {
+      const badge = document.getElementById('lowerBadge');
+      const valL = document.getElementById('valL');
+      const valR = document.getElementById('valR');
+      const barL = document.getElementById('barL');
+      const barR = document.getElementById('barR');
+      const balanceDot = document.getElementById('balanceDot');
+      const balanceText = document.getElementById('balanceText');
+
+      if (!state.serialConnected && !state.simRunning) {
+        badge.className = 'badge';
+        badge.textContent = 'USB 미연결';
+        state.lowerStatus = 'idle';
+        state.lowerMsg = '미연결';
+        return;
+      }
+
+      const { l, r } = getEffectiveLR();
+      valL.textContent = l;
+      valR.textContent = r;
+
+      const maxScale = Math.max(1023, l, r);
+      const pctL = Math.min(100, (l / maxScale) * 100);
+      const pctR = Math.min(100, (r / maxScale) * 100);
+      barL.style.height = pctL + '%';
+      barR.style.height = pctR + '%';
+
+      const threshold = parseInt(threshSlider.value, 10) || 150;
+      const sum = l + r;
+
+      if (sum < 40) {
+        state.lowerStatus = 'empty';
+        state.lowerMsg = '미착석 (대기 중)';
+        badge.className = 'badge';
+        badge.textContent = '미착석';
+        balanceDot.style.left = '50%';
+        balanceDot.style.background = '#94a3b8';
+        balanceText.textContent = '방석에 앉아주세요';
+        barL.classList.remove('high');
+        barR.classList.remove('high');
+        return;
+      }
+
+      // 기준값 보정 오프셋 적용 (양수면 좌측이 더 눌림, 음수면 우측이 더 눌림)
+      const diff = (l - r) - (state.baseline.calibrated ? state.baseline.diffLR : 0);
+
+      // 균형 바 위치 (좌측 쏠림이면 왼쪽 10%, 우측 쏠림이면 오른쪽 90%)
+      const norm = Math.max(-1, Math.min(1, -diff / (threshold * 2)));
+      const posPct = 50 + norm * 42;
+      balanceDot.style.left = posPct + '%';
+
+      if (diff > threshold) {
+        state.lowerStatus = 'warn';
+        state.lowerMsg = '하체 좌측 골반 쏠림';
+        badge.className = 'badge err';
+        badge.textContent = '좌측 쏠림';
+        balanceText.textContent = `좌측으로 ${Math.round(diff)} 더 눌림`;
+        balanceDot.style.background = '#dc2626';
+        barL.classList.add('high');
+        barR.classList.remove('high');
+      } else if (diff < -threshold) {
+        state.lowerStatus = 'warn';
+        state.lowerMsg = '하체 우측 골반 쏠림';
+        badge.className = 'badge err';
+        badge.textContent = '우측 쏠림';
+        balanceText.textContent = `우측으로 ${Math.round(-diff)} 더 눌림`;
+        balanceDot.style.background = '#dc2626';
+        barR.classList.add('high');
+        barL.classList.remove('high');
+      } else {
+        state.lowerStatus = 'good';
+        state.lowerMsg = '하체 골반 균형 양호';
+        badge.className = 'badge ok';
+        badge.textContent = '골반 균형 양호';
+        balanceText.textContent = '좌·우 균형 양호';
+        balanceDot.style.background = '#16a34a';
+        barL.classList.remove('high');
+        barR.classList.remove('high');
+      }
+    }
+
+    // ===== 4. 상·하체 종합 판정 및 점수 =====
+    function updateOverallUI() {
+      const banner = document.getElementById('statusBanner');
+      const title = document.getElementById('overallTitle');
+      const desc = document.getElementById('overallDesc');
+      const scoreVal = document.getElementById('scoreVal');
+      const ratioVal = document.getElementById('ratioVal');
+
+      const upperActive = state.camRunning && state.upperDetected;
+      const lowerActive = (state.serialConnected || state.simRunning) && state.lowerStatus !== 'empty' && state.lowerStatus !== 'idle';
+
+      if (!upperActive && !lowerActive) {
+        banner.className = 'status-banner';
+        title.textContent = '시연 대기 중';
+        desc.textContent = '카메라를 켜거나 방석에 앉으면 실시간 상·하체 통합 분석이 시작됩니다.';
+        scoreVal.textContent = '--';
+        return;
+      }
+
+      const upperBad = upperActive && state.upperStatus === 'warn';
+      const lowerBad = lowerActive && state.lowerStatus === 'warn';
+
+      let score = 100;
+      if (upperBad) score -= 35;
+      if (lowerBad) score -= 40;
+
+      if (upperBad && lowerBad) {
+        banner.className = 'status-banner danger';
+        title.textContent = '경고: 상·하체 복합 자세 불균형!';
+        desc.textContent = `[상체] ${state.upperMsg}  /  [하체] ${state.lowerMsg}`;
+      } else if (lowerBad) {
+        banner.className = 'status-banner warn';
+        title.textContent = `주의: ${state.lowerMsg} 감지`;
+        desc.textContent = '엉덩이 체중을 방석 가운데로 고르게 맞춰 앉아주세요.';
+      } else if (upperBad) {
+        banner.className = 'status-banner warn';
+        title.textContent = `주의: 상체 ${state.upperMsg} 감지`;
+        desc.textContent = '어깨 높이를 수평으로 맞추고 턱을 살짝 당겨주세요.';
+      } else {
+        banner.className = 'status-banner good';
+        title.textContent = '바른 자세 유지 중';
+        desc.textContent = '상체(MediaPipe)와 하체(방석 압력)가 모두 안정적인 균형을 유지하고 있습니다.';
+      }
+
+      scoreVal.textContent = `${score}점`;
+      if (state.totalTicks > 0) {
+        ratioVal.textContent = `${Math.round((state.goodTicks / state.totalTicks) * 100)}%`;
+      }
+    }
+
+    // 1초마다 유지율 누적
+    setInterval(() => {
+      const upperActive = state.camRunning && state.upperDetected;
+      const lowerActive = (state.serialConnected || state.simRunning) && state.lowerStatus !== 'empty' && state.lowerStatus !== 'idle';
+      if (!upperActive && !lowerActive) return;
+
+      state.totalTicks++;
+      const isGood =
+        (!upperActive || state.upperStatus === 'good') &&
+        (!lowerActive || state.lowerStatus === 'good');
+      if (isGood) state.goodTicks++;
+      updateOverallUI();
+    }, 1000);
+
+    // ===== 5. 기준 자세 보정 =====
+    btnCalibrate.addEventListener('click', () => {
+      const { l, r } = getEffectiveLR();
+      state.baseline.calibrated = true;
+      if (state.upperDetected) state.baseline.neckRatio = state.neckRatio;
+      if (state.serialConnected || state.simRunning) state.baseline.diffLR = l - r;
+
+      const orig = btnCalibrate.textContent;
+      btnCalibrate.textContent = '✅ 기준값 저장됨!';
+      setTimeout(() => { btnCalibrate.textContent = orig; }, 1600);
+      updateLowerEvaluation();
+      updateOverallUI();
+    });
+
+    // ===== 6. 테스트 모드 (아두이노 미연결 미리보기용) =====
+    let simTimer = null;
+
+    function setSimPreset(preset) {
+      state.simPreset = preset;
+    }
+    window.setSimPreset = setSimPreset;
+
+    function toggleSimMode(forceState) {
+      const next = typeof forceState === 'boolean' ? forceState : !state.simRunning;
+      state.simRunning = next;
+
+      if (next) {
+        if (state.serialConnected) disconnectSerial();
+        simBar.classList.add('show');
+        btnSim.className = 'btn-active';
+        btnSim.textContent = '🧪 테스트 모드 끄기';
+        appendLog('[테스트 모드] 가상 방석 센서 데이터 생성 중...');
+        simTimer = setInterval(() => {
+          const jitter = () => Math.round((Math.random() - 0.5) * 24);
+          let l = 520, r = 510;
+          if (state.simPreset === 'left') { l = 790; r = 260; }
+          else if (state.simPreset === 'right') { l = 250; r = 810; }
+          else if (state.simPreset === 'empty') { l = 0; r = 0; }
+          parseSerialLine(`L:${Math.max(0, l + (l ? jitter() : 0))} R:${Math.max(0, r + (r ? jitter() : 0))}`);
+        }, 250);
+      } else {
+        clearInterval(simTimer);
+        simTimer = null;
+        simBar.classList.remove('show');
+        btnSim.className = 'btn-outline';
+        btnSim.textContent = '🧪 테스트 모드';
+        state.smoothL = 0;
+        state.smoothR = 0;
+        updateLowerEvaluation();
+        updateOverallUI();
+      }
+    }
+
+    btnSim.addEventListener('click', () => toggleSimMode());
+  </script>
+</body>
+</html>
