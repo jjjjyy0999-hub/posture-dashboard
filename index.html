@@ -238,7 +238,7 @@
       text-align: center;
     }
     .metric-box .label { font-size: 0.78rem; color: var(--sub); font-weight: 600; }
-    .metric-box .val { font-size: 1.06rem; font-weight: 800; margin-top: 4px; }
+    .metric-box .val { font-size: 1.04rem; font-weight: 800; margin-top: 4px; }
 
     /* 방석 압력 영역 */
     .cushion-stage {
@@ -348,7 +348,7 @@
       background: #f8fafc;
       border: 1px solid var(--border);
       border-radius: 12px;
-      font-size: 0.83rem;
+      font-size: 0.82rem;
     }
 
     .control-item {
@@ -405,7 +405,7 @@
     <header class="header">
       <div class="title-area">
         <h1>스마트 자세교정 통합 대시보드</h1>
-        <p>상체 MediaPipe Pose + 하체 아두이노 압력 방석(저출력 · State 0~4 동기화)</p>
+        <p>상체 MediaPipe Pose(복합 거북목) + 하체 아두이노 압력 방석(좌우 균형 자동 보정)</p>
       </div>
       <div class="btn-group">
         <button id="btnCam" class="btn-primary">📷 카메라 시작</button>
@@ -421,7 +421,7 @@
         <div class="status-dot"></div>
         <div>
           <div id="overallTitle" class="status-title">시연 대기 중</div>
-          <div id="overallDesc" class="status-desc">상단 [카메라 시작]과 [USB 방석 연결] 버튼을 눌러 시작하세요.</div>
+          <div id="overallDesc" class="status-desc">상단 [카메라 시작]과 [USB 방석 연결] 후 바른 자세에서 [기준 자세 보정]을 눌러주세요.</div>
         </div>
       </div>
       <div class="score-box">
@@ -477,14 +477,14 @@
           <span id="lowerBadge" class="badge">USB 미연결</span>
         </div>
 
-        <!-- 테스트 모드 버튼 바 (0~30대 + State 0~4 시뮬레이션) -->
+        <!-- 테스트 모드 버튼 바 -->
         <div id="simBar" class="sim-bar">
           <strong>테스트:</strong>
-          <button class="btn-outline" onclick="setSimPreset('good')">정자세(S1)</button>
-          <button class="btn-outline" onclick="setSimPreset('left')">좌쏠림(S2)</button>
-          <button class="btn-outline" onclick="setSimPreset('right')">우쏠림(S3)</button>
-          <button class="btn-outline" onclick="setSimPreset('slouch')">숙임(S4)</button>
-          <button class="btn-outline" onclick="setSimPreset('empty')">미착석(S0)</button>
+          <button class="btn-outline" onclick="setSimPreset('good')">정자세</button>
+          <button class="btn-outline" onclick="setSimPreset('left')">좌쏠림</button>
+          <button class="btn-outline" onclick="setSimPreset('right')">우쏠림</button>
+          <button class="btn-outline" onclick="setSimPreset('slouch')">숙임</button>
+          <button class="btn-outline" onclick="setSimPreset('empty')">미착석</button>
         </div>
 
         <div class="cushion-stage">
@@ -527,8 +527,8 @@
               <option value="115200">115200</option>
             </select>
           </label>
-          <label class="control-item" title="아두이노 OLED와 State 0~4 판정을 1:1 동기화합니다">
-            <input type="checkbox" id="chkSyncState" checked />
+          <label class="control-item" title="체크 시 아두이노 State 0~4를 그대로 따릅니다 (해제 시 웹 좌측 감도·기준 보정 적용)">
+            <input type="checkbox" id="chkSyncState" />
             State(0~4) 동기화
           </label>
           <label class="control-item">
@@ -536,8 +536,12 @@
             좌·우 반전
           </label>
           <label class="control-item">
-            쏠림 기준: <span id="threshLabel">4</span>
-            <input type="range" id="threshSlider" min="1" max="20" step="1" value="4" />
+            좌측 감도: <span id="leftGainLabel">70%</span>
+            <input type="range" id="leftGainSlider" min="0.30" max="1.20" step="0.05" value="0.70" />
+          </label>
+          <label class="control-item">
+            쏠림 기준: <span id="threshLabel">6</span>
+            <input type="range" id="threshSlider" min="1" max="20" step="1" value="6" />
           </label>
         </div>
 
@@ -566,16 +570,18 @@
       shoulderAngle: 0,
       currentNeckY: null,
       currentFaceWidth: null,
+      currentFaceRatio: null,
       isHeadDown: false,
       isNeckForward: false,
       isTurtleNeck: false,
-      // 하체 (Arduino: 0~30 저출력 + Diff + State 0~4)
+      // 하체 (Arduino)
       rawL: 0,
       rawR: 0,
       smoothL: 0,
       smoothR: 0,
+      leftGain: 0.70, // 좌측 센서 과민 보정 계수 (기본 70%, 보정 시 자동 계산)
       arduinoDiff: null,
-      arduinoState: null, // 0:NO SIT, 1:GOOD, 2:LEFT, 3:RIGHT, 4:SLOUCH
+      arduinoState: null,
       lowerStatus: 'idle', // 'idle' | 'empty' | 'good' | 'warn'
       lowerMsg: '대기',
       // 기준 자세 보정값
@@ -584,6 +590,7 @@
         lowerCalibrated: false,
         baseNeckY: 0.60,
         baseFaceWidth: 0.18,
+        baseFaceRatio: 0.36,
         diffLR: 0
       },
       // 통계
@@ -604,15 +611,22 @@
     const serialLog = document.getElementById('serialLog');
     const threshSlider = document.getElementById('threshSlider');
     const threshLabel = document.getElementById('threshLabel');
+    const leftGainSlider = document.getElementById('leftGainSlider');
+    const leftGainLabel = document.getElementById('leftGainLabel');
     const chkSwap = document.getElementById('chkSwap');
     const chkSyncState = document.getElementById('chkSyncState');
 
-    // 슬라이더를 직접 조작하면 웹 기준 수동 판정으로 자동 전환
     threshSlider.addEventListener('input', () => {
       threshLabel.textContent = threshSlider.value;
-      if (chkSyncState.checked) {
-        chkSyncState.checked = false;
-      }
+      if (chkSyncState.checked) chkSyncState.checked = false;
+      updateLowerEvaluation();
+      updateOverallUI();
+    });
+
+    leftGainSlider.addEventListener('input', () => {
+      state.leftGain = parseFloat(leftGainSlider.value);
+      leftGainLabel.textContent = `${Math.round(state.leftGain * 100)}%`;
+      if (chkSyncState.checked) chkSyncState.checked = false;
       updateLowerEvaluation();
       updateOverallUI();
     });
@@ -709,7 +723,7 @@
       const angleDeg = Math.atan2(dy, Math.max(dx, 0.05)) * (180 / Math.PI);
       state.shoulderAngle = angleDeg;
 
-      // 2) 고개 숙임(currentNeckY) & 얼굴/귀 폭(currentFaceWidth)
+      // 2) 고개 높이(currentNeckY), 얼굴/귀 폭(currentFaceWidth), 어깨 대비 얼굴 비율(currentFaceRatio)
       const shWidth = Math.hypot(leftSh.x - rightSh.x, leftSh.y - rightSh.y);
       const shMidY = (leftSh.y + rightSh.y) / 2;
       const rawNeckY = (shMidY - nose.y) / Math.max(shWidth, 0.05);
@@ -718,28 +732,35 @@
       if (leftEar && rightEar) {
         rawFaceWidth = Math.hypot(leftEar.x - rightEar.x, leftEar.y - rightEar.y);
       }
+      const rawFaceRatio = rawFaceWidth / Math.max(shWidth, 0.05);
 
       if (!wasDetected || state.currentNeckY === null || state.currentFaceWidth === null) {
         state.currentNeckY = rawNeckY;
         state.currentFaceWidth = rawFaceWidth;
+        state.currentFaceRatio = rawFaceRatio;
       } else {
-        state.currentNeckY = state.currentNeckY * 0.6 + rawNeckY * 0.4;
-        state.currentFaceWidth = state.currentFaceWidth * 0.6 + rawFaceWidth * 0.4;
+        state.currentNeckY = state.currentNeckY * 0.65 + rawNeckY * 0.35;
+        state.currentFaceWidth = state.currentFaceWidth * 0.65 + rawFaceWidth * 0.35;
+        state.currentFaceRatio = state.currentFaceRatio * 0.65 + rawFaceRatio * 0.35;
       }
 
       const currentNeckY = state.currentNeckY;
       const currentFaceWidth = state.currentFaceWidth;
+      const currentFaceRatio = state.currentFaceRatio;
       const baseNeckY = state.baseline.baseNeckY;
       const baseFaceWidth = state.baseline.baseFaceWidth;
+      const baseFaceRatio = state.baseline.baseFaceRatio;
 
-      // 3) 복합 거북목 판정 (고개 숙임 OR 목 앞으로 내밈)
+      // 3) 민감도 개선된 복합 거북목 판정
+      // - 고개 숙임: 기준 대비 8% 이상 내려가면 감지
+      // - 목 앞으로 내밈: 얼굴/귀 폭 또는 어깨 대비 얼굴 비율이 5% 이상 커지면 즉시 감지
       const isHeadDown = state.baseline.calibrated
-        ? (currentNeckY < baseNeckY * 0.90)          // 고개 숙임 (기존보다 10%만 내려가도 감지)
-        : (currentNeckY < 0.48);
+        ? (currentNeckY < baseNeckY * 0.92)
+        : (currentNeckY < 0.50);
 
       const isNeckForward = state.baseline.calibrated
-        ? (currentFaceWidth > baseFaceWidth * 1.10)  // 목 앞으로 내밈 (얼굴/귀 폭이 10% 커지면 감지)
-        : ((currentFaceWidth / Math.max(shWidth, 0.05)) > 0.48);
+        ? (currentFaceWidth > baseFaceWidth * 1.05 || currentFaceRatio > baseFaceRatio * 1.05)
+        : (currentFaceRatio > 0.42);
 
       const isTurtleNeck = isHeadDown || isNeckForward;
 
@@ -857,6 +878,7 @@
       state.isTurtleNeck = false;
       state.currentNeckY = null;
       state.currentFaceWidth = null;
+      state.currentFaceRatio = null;
       if (mediaStream) {
         mediaStream.getTracks().forEach(t => t.stop());
         mediaStream = null;
@@ -888,7 +910,6 @@
       if (!clean) return;
       appendLog(clean);
 
-      // 1) L:xx | R:xx | Diff:xx | State:x 형식 우선 파싱
       const matchL = clean.match(/\bL\s*[:=]\s*(-?\d+(?:\.\d+)?)/i);
       const matchR = clean.match(/\bR\s*[:=]\s*(-?\d+(?:\.\d+)?)/i);
       const matchDiff = clean.match(/\bDiff\s*[:=]\s*(-?\d+(?:\.\d+)?)/i);
@@ -901,7 +922,6 @@
         lVal = parseFloat(matchL[1]);
         rVal = parseFloat(matchR[1]);
       } else {
-        // 2) 범용 숫자 2개 구분 형식 (예: 14,15)
         const nums = clean.match(/-?\d+(?:\.\d+)?/g);
         if (nums && nums.length >= 2) {
           lVal = parseFloat(nums[0]);
@@ -909,19 +929,14 @@
         }
       }
 
-      if (matchDiff) {
-        state.arduinoDiff = parseFloat(matchDiff[1]);
-      }
-      if (matchState) {
-        state.arduinoState = parseInt(matchState[1], 10);
-      }
+      if (matchDiff) state.arduinoDiff = parseFloat(matchDiff[1]);
+      if (matchState) state.arduinoState = parseInt(matchState[1], 10);
 
       if (lVal !== null && rVal !== null && !Number.isNaN(lVal) && !Number.isNaN(rVal)) {
         state.rawL = Math.max(0, lVal);
         state.rawR = Math.max(0, rVal);
-        // 아두이노에서 이미 잔류 감쇠/필터링을 처리하므로 0 복귀 시 지연 없이 즉시 0 반영
-        state.smoothL = (state.rawL === 0) ? 0 : (state.smoothL * 0.25 + state.rawL * 0.75);
-        state.smoothR = (state.rawR === 0) ? 0 : (state.smoothR * 0.25 + state.rawR * 0.75);
+        state.smoothL = (state.rawL === 0) ? 0 : (state.smoothL * 0.3 + state.rawL * 0.7);
+        state.smoothR = (state.rawR === 0) ? 0 : (state.smoothR * 0.3 + state.rawR * 0.7);
         updateLowerEvaluation();
         updateOverallUI();
       }
@@ -1003,11 +1018,17 @@
       else connectSerial();
     });
 
-    // ===== 3. 하체 압력 UI & 판정 (0~30 저출력 + State 0~4 동기화) =====
+    // ===== 3. 하체 압력 UI & 판정 (좌측 과민 밸런스 보정 포함) =====
     function getEffectiveLR() {
-      const l = chkSwap.checked ? state.smoothR : state.smoothL;
-      const r = chkSwap.checked ? state.smoothL : state.smoothR;
-      return { l: Math.round(l), r: Math.round(r) };
+      const rawL = chkSwap.checked ? state.smoothR : state.smoothL;
+      const rawR = chkSwap.checked ? state.smoothL : state.smoothR;
+      const balancedL = rawL * state.leftGain;
+      return {
+        l: Math.round(balancedL),
+        r: Math.round(rawR),
+        rawL: Math.round(rawL),
+        rawR: Math.round(rawR)
+      };
     }
 
     function updateLowerEvaluation() {
@@ -1040,24 +1061,20 @@
       valL.textContent = l;
       valR.textContent = r;
 
-      // 실제 방석 저출력(0~30) 기준 게이지 스케일링 (30 초과 시 자동 확장)
       const maxScale = Math.max(30, l, r);
-      const pctL = Math.min(100, (l / maxScale) * 100);
-      const pctR = Math.min(100, (r / maxScale) * 100);
-      barL.style.height = pctL + '%';
-      barR.style.height = pctR + '%';
+      barL.style.height = Math.min(100, (l / maxScale) * 100) + '%';
+      barR.style.height = Math.min(100, (r / maxScale) * 100) + '%';
 
-      const threshold = parseInt(threshSlider.value, 10) || 4;
+      const threshold = parseInt(threshSlider.value, 10) || 6;
       const sum = l + r;
       const useArduinoState = chkSyncState.checked && state.arduinoState !== null;
 
-      // 유효 좌우 차이(diff): 양수면 좌측 우세, 음수면 우측 우세
       let diff = (l - r) - (state.baseline.lowerCalibrated ? state.baseline.diffLR : 0);
       if (useArduinoState && state.arduinoDiff !== null) {
         diff = chkSwap.checked ? -state.arduinoDiff : state.arduinoDiff;
       }
 
-      // 1) 미착석 판정 (아두이노 State 0 또는 SIT_TH=2 미만)
+      // 1) 미착석 판정
       if ((useArduinoState && state.arduinoState === 0) || (!useArduinoState && sum < 2)) {
         state.lowerStatus = 'empty';
         state.lowerMsg = '미착석 (대기 중)';
@@ -1071,12 +1088,11 @@
         return;
       }
 
-      // 균형 바 이동 (좌측 쏠림이면 왼쪽 8~50%, 우측 쏠림이면 오른쪽 50~92%)
-      const norm = Math.max(-1, Math.min(1, -diff / Math.max(threshold * 2.5, 10)));
-      const posPct = 50 + norm * 42;
-      balanceDot.style.left = posPct + '%';
+      // 균형 바 이동
+      const norm = Math.max(-1, Math.min(1, -diff / Math.max(threshold * 2.2, 10)));
+      balanceDot.style.left = (50 + norm * 42) + '%';
 
-      // 2) 아두이노 State 0~4 동기화 모드 (OLED·진동모터와 1:1 일치)
+      // 2) 아두이노 State 0~4 동기화 모드 (선택 시)
       if (useArduinoState) {
         let effState = state.arduinoState;
         if (chkSwap.checked) {
@@ -1124,7 +1140,7 @@
         return;
       }
 
-      // 3) 웹 수동 쏠림 기준(threshSlider) 판정 모드
+      // 3) 웹 좌우 밸런스 보정 판정 모드 (기본값)
       if (diff > threshold) {
         state.lowerStatus = 'warn';
         state.lowerMsg = '하체 좌측 골반 쏠림';
@@ -1219,28 +1235,40 @@
       updateOverallUI();
     }, 1000);
 
-    // ===== 5. 기준 자세 보정 =====
+    // ===== 5. 기준 자세 보정 (상체 목내밈 + 하체 좌우 감도 자동 밸런스) =====
     btnCalibrate.addEventListener('click', () => {
-      const { l, r } = getEffectiveLR();
+      const { rawL, rawR } = getEffectiveLR();
       state.baseline.calibrated = true;
+
       if (state.upperDetected && state.currentNeckY !== null && state.currentFaceWidth !== null) {
         state.baseline.baseNeckY = state.currentNeckY;
         state.baseline.baseFaceWidth = state.currentFaceWidth;
+        state.baseline.baseFaceRatio = state.currentFaceRatio;
       }
+
       if (state.serialConnected || state.simRunning) {
+        if (chkSyncState.checked) chkSyncState.checked = false;
+        // 좌측 센서가 과민할 때 현재 정자세 비율(R / L)로 좌측 감도를 자동 균형 보정
+        if (rawL >= 2 && rawR >= 2) {
+          const autoGain = Math.max(0.35, Math.min(1.20, rawR / rawL));
+          state.leftGain = Math.round(autoGain * 100) / 100;
+          leftGainSlider.value = state.leftGain.toFixed(2);
+          leftGainLabel.textContent = `${Math.round(state.leftGain * 100)}%`;
+        }
+        const balanced = getEffectiveLR();
         state.baseline.lowerCalibrated = true;
-        state.baseline.diffLR = l - r;
+        state.baseline.diffLR = balanced.l - balanced.r;
       }
 
       const orig = btnCalibrate.textContent;
-      btnCalibrate.textContent = '✅ 기준값 저장됨!';
+      btnCalibrate.textContent = '✅ 균형·기준 저장됨!';
       setTimeout(() => { btnCalibrate.textContent = orig; }, 1600);
       updateLowerEvaluation();
       updateUpperUI();
       updateOverallUI();
     });
 
-    // ===== 6. 테스트 모드 (실제 저출력 0~30 + State 0~4 시뮬레이션) =====
+    // ===== 6. 테스트 모드 =====
     let simTimer = null;
 
     function setSimPreset(preset) {
@@ -1257,13 +1285,13 @@
         simBar.classList.add('show');
         btnSim.className = 'btn-active';
         btnSim.textContent = '🧪 테스트 모드 끄기';
-        appendLog('[테스트 모드] 저출력(0~30) + State(0~4) 가상 데이터 생성 중...');
+        appendLog('[테스트 모드] 저출력(0~30) 가상 데이터 생성 중...');
         simTimer = setInterval(() => {
           const jitter = () => Math.round((Math.random() - 0.5) * 2);
-          let l = 14, r = 14, st = 1;
-          if (state.simPreset === 'left') { l = 21; r = 6; st = 2; }
-          else if (state.simPreset === 'right') { l = 5; r = 20; st = 3; }
-          else if (state.simPreset === 'slouch') { l = 9; r = 9; st = 4; }
+          let l = 20, r = 14, st = 1; // 좌측 과민 상황을 가정해도 기본 70% 보정으로 균형 표시
+          if (state.simPreset === 'left') { l = 28; r = 6; st = 2; }
+          else if (state.simPreset === 'right') { l = 6; r = 20; st = 3; }
+          else if (state.simPreset === 'slouch') { l = 10; r = 8; st = 4; }
           else if (state.simPreset === 'empty') { l = 0; r = 0; st = 0; }
 
           const simL = st === 0 ? 0 : Math.max(0, l + jitter());
